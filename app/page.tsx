@@ -1,15 +1,5 @@
-import { markup } from "./raasta-markup";
-import RaastaScripts from "./raasta-scripts";
+import RaastaPage from "./raasta-page";
 
 export default function Home() {
-  return (
-    <>
-      <div
-        style={{ display: "contents" }}
-        suppressHydrationWarning
-        dangerouslySetInnerHTML={{ __html: markup }}
-      />
-      <RaastaScripts />
-    </>
-  );
+  return <RaastaPage view="home" />;
 }

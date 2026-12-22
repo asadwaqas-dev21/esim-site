@@ -125,8 +125,47 @@ window.API = {
     days: 30, daysLeft: 12, status: 'active', activationCode: 'DEMO-NOT-A-REAL-ESIM', sample: true
   },
 
-  // Sample rates; replace with your pricing feed.
-  currencies: { USD: ['$', 1, 2], EUR: ['€', 0.86, 2], GBP: ['£', 0.75, 2], AED: ['AED ', 3.67, 0], PKR: ['Rs ', 281, 0] },
+  // Units of each currency per 1 USD. getLocale() replaces these with live rates.
+  // These approximate ones only cover the first moments of a first visit.
+  rates: {
+    USD: 1, EUR: 0.86, GBP: 0.75, AED: 3.67, SAR: 3.75, QAR: 3.64, OMR: 0.385, KWD: 0.307,
+    BHD: 0.376, JOD: 0.709, PKR: 281, INR: 88, BDT: 122, LKR: 300, NPR: 141, TRY: 41,
+    EGP: 48, MAD: 9.2, ZAR: 17.6, KES: 129, NGN: 1500, CAD: 1.39, AUD: 1.53, NZD: 1.72,
+    JPY: 150, KRW: 1390, CNY: 7.12, SGD: 1.29, MYR: 4.2, THB: 32.5, IDR: 16500, VND: 26300,
+    PHP: 58, CHF: 0.8, SEK: 9.5, NOK: 10.1, DKK: 6.4, PLN: 3.65, BRL: 5.4, MXN: 18.5
+  },
+
+  // The visitor's country and its currency (see locale.js and app/api/locale/route.ts).
+  // quickLocale() answers at once from the last visit or a guess; getLocale() asks the server.
+  quickLocale() {
+    const l = Locale.quick();
+    if (l.rates) this.rates = l.rates;
+    return l;
+  },
+  async getLocale() {
+    const l = await Locale.detect();
+    if (l.rates) this.rates = l.rates;
+    return l;
+  },
+
+  // Backend: return real, verified customer reviews here (your own database or a
+  // review provider). Keep sample: true off real ones; the page labels samples as such.
+  async getReviews() {
+    return [
+      ['Ayesha', 'PK', ['TR', 'AE'], 9, 10, 'Installed it at home the night before. I had maps open in Istanbul before I reached baggage claim.'],
+      ['Daniel', 'GB', ['TH', 'MY', 'SG'], 16, 20, 'Three countries on one eSIM. I never had to think about switching anything at the border.'],
+      ['Fatima', 'AE', ['GB'], 7, 5, 'Kept my own number for WhatsApp and used this for data. Topping up halfway took about a minute.'],
+      ['Omar', 'SA', ['JP', 'KR'], 12, null, 'Unlimited was the right call. Navigation, translation and photo backups all day, no slowdowns I noticed.'],
+      ['Sofia', 'ES', ['MA'], 6, 3, 'Clear setup steps with pictures. Connected as soon as the plane landed in Marrakech.'],
+      ['Ravi', 'IN', ['AE', 'OM'], 8, 10, 'The data estimate was close to what I really used. I did not pay for a big pack I would waste.'],
+      ['Hannah', 'DE', ['ID', 'VN'], 21, 20, 'Ran a couple of work calls over hotspot from Bali. Stable enough that nobody noticed.'],
+      ['Bilal', 'PK', ['SA'], 14, 10, 'Used it for Umrah. Coverage in Makkah and Madinah was steady the whole two weeks.']
+    ].map(([name, from, route, days, gb, text], i) => ({ id: 'sample-' + i, name, from, route, days, gb, rating: [3, 5].includes(i) ? 4 : 5, text, sample: true }));
+  },
+
+  // Contact buttons in the support panel. Each shows only when it is filled in,
+  // e.g. whatsapp: '+92 300 1234567', email: 'help@yourdomain.com'.
+  support: { whatsapp: '', email: '' },
 
   // Turn methods on or off to match the gateway you connect.
   paymentMethods: [

@@ -48,7 +48,7 @@ let fresh = '';
 const drawRoute = () => {
   $('#legs').innerHTML = S.stops.map(([k, d], i) => { const c = by(k), nm = esc(c.name); return `<div class="leg${k === fresh ? ' new' : ''}">${flag(c)}<b>${nm}</b><div class="step"><button data-act="day" data-i="${i}" data-d="-1" aria-label="One day less in ${nm}">−</button><span>${n(d, 'day')}</span><button data-act="day" data-i="${i}" data-d="1" aria-label="One day more in ${nm}">+</button></div>${S.stops.length > 1 ? `<button class="x" data-act="del" data-i="${i}" aria-label="Remove ${nm}">×</button>` : ''}</div>`; }).join('')
     + (S.stops.length < 5 ? '<button class="add" data-act="add"><i>+</i>Add a stop</button>' : '');
-  fresh = '';
+  fresh = ''; drawManage();
   globe.set(S.stops.map(([k]) => ({ name: by(k).name, lon: (POS[k] || [0, 0])[0], lat: (POS[k] || [0, 0])[1] })));
 };
 const drawNeed = () => {
@@ -73,6 +73,24 @@ const drawPick = () => {
   const q = $('#pq').value.trim().toLowerCase();
   $('#plist').innerHTML = D.filter(c => !S.stops.some(s => s[0] === c.code) && c.name.toLowerCase().includes(q)).map(c => `<button data-act="pick" data-k="${esc(c.code)}">${flag(c)}${esc(c.name)}<span>${esc(c.region)}</span></button>`).join('') || '<p>No country matches. Check the spelling.</p>';
 };
+
+/* ---------- home: after you buy (phone showing My eSIMs, driven by four cards) ---------- */
+let ms = 0, mTimer, mSeen = false, mHeld = false;
+const drawManage = () => {
+  const c = by(S.stops[0][0]), more = S.stops.length - 1;
+  if (!c) return;
+  $('#mHead').innerHTML = `${flag(c)}<div><b>${esc(c.name)}${more ? ' +' + more : ''}</b><small>${more ? n(S.stops.length, 'country', 'countries') : 'Data eSIM'}</small></div><em class="live">Active</em>`;
+  $('#mDays').textContent = n(Math.max(1, days() - 4), 'day') + ' left';
+};
+const mstep = (i, byUser) => {
+  ms = i; $('#mphone').dataset.s = i;
+  $$('#msteps button').forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+  const tot = i === 2 ? 15 : 10;
+  $('#mTot').textContent = tot; $('#mLeft').textContent = (tot - 4.2).toFixed(1) + ' GB left'; $('#mFill').style.setProperty('--f', 4.2 / tot * 100 + '%');
+  clearTimeout(mTimer); if (byUser) mHeld = true;
+  if (mSeen && !mHeld && !calm) mTimer = setTimeout(() => mstep((ms + 1) % 4), 3600);
+};
+new IntersectionObserver(e => { mSeen = e[0].isIntersecting; mSeen ? mstep(ms) : clearTimeout(mTimer); }, { threshold: .3 }).observe($('#manage'));
 
 /* ---------- plans ---------- */
 const legs = () => `<ul class="legs">${S.stops.map(([k, d]) => `<li>${flag(by(k))}${esc(by(k).name)}<span>${n(d, 'day')}</span></li>`).join('')}</ul>`;
@@ -103,7 +121,7 @@ const drawCountry = () => {
     return;
   }
   const near = D.filter(x => x.region === c.region && x !== c);
-  $('#countryV').innerHTML = `<nav class="crumbs" aria-label="Breadcrumb"><a href="/" aria-label="Home">${svg('<path d="M4 10.5 12 4l8 6.5V20h-5.5v-6h-5v6H4z"/>')}</a><i aria-hidden="true">›</i><a href="/destinations">Destinations</a><i aria-hidden="true">›</i><span aria-current="page">${esc(c.name)}</span></nav>
+  $('#countryV').innerHTML = `<nav class="crumbs" aria-label="Breadcrumb"><a href="/" aria-label="Home">${svg('<path d="M4 10.5 12 4l8 6.5V20h-5.5v-6h-5v6H4z"/>')}</a><i aria-hidden="true">›</i><a href="/destinations">Destinations</a><i aria-hidden="true">›</i><span aria-current="page">${esc(c.name)}</span><button class="btn alt chg" data-act="find">Change destination</button></nav>
 <div class="cpage">
 <div class="cvis" aria-hidden="true"><svg viewBox="0 0 200 150"><path d="${GEO.shapes[c.code] || ''}"/></svg><div class="pin">${flag(c)}${esc(c.name)}</div><span class="reg">${esc(c.region)}</span><svg class="wave" viewBox="0 0 440 80" preserveAspectRatio="none"><path d="M0 80V34C90 74 200 76 290 40S400 6 440 22V80Z"/></svg></div>
 <div class="cbox">
@@ -127,8 +145,9 @@ const drawCountry = () => {
   </div>
   <div class="cbuy"><div><b id="cPrice" aria-live="polite">…</b><small id="cMeta"></small></div><button class="btn" data-act="cbuy" data-k="${esc(c.code)}">Get eSIM</button></div>
   <p class="note">Sample prices. Not sure how much data you need? <a class="link" href="/#data">Estimate it</a></p>
-</div></div>`;
-  cdrawn = c.code; cPrices(c);
+</div></div>
+<section class="cplans" aria-labelledby="cph"><div class="cph"><h2 id="cph">All plans for ${esc(c.name)}</h2><div class="ptabs" id="ptabs" role="group" aria-label="Show plans"></div></div><p class="note" id="pnote"></p><div class="pgrid" id="pgrid"></div></section>`;
+  cdrawn = c.code; cPrices(c); cAll(c);
 };
 const cPrices = async c => {
   cplans = await API.getPlans({ codes: [c.code], days: cp.days });
@@ -140,6 +159,30 @@ const cPrices = async c => {
   $('#cPrice').textContent = money(x.priceUSD);
   $('#cMeta').textContent = `${size(x)} for ${n(x.days, 'day')} · ${money(x.priceUSD / x.days)} a day`;
   $('#cHot').textContent = x.hotspot;
+};
+
+/* All plans for the country, eSIMsale-style: picks for the visitor's usage, the country's own plans, and regional plans. */
+let ptab = 'pick', pall = {}, pbyId = {};
+const daily = () => .15 + uses.reduce((s, u) => s + S.use[u[0]] * u[2], 0);
+const cAll = async c => {
+  const region = D.filter(x => x.region === c.region), local = [], reg = [];
+  for (const d of CDAYS) {
+    local.push(...await API.getPlans({ codes: [c.code], days: d }));
+    if (region.length > 1) reg.push(...(await API.getPlans({ codes: region.map(x => x.code), days: d })).filter(p => p.gb !== null));
+  }
+  if (cdrawn !== c.code) return;
+  const pick = [7, 15, 30].map(d => local.filter(p => p.days === d && (p.gb === null || p.gb >= Math.ceil(d * daily()))).sort((a, b) => a.priceUSD - b.priceUSD)[0]).filter(Boolean);
+  pall = { pick, local, reg }; pbyId = {}; [...local, ...reg].forEach(p => pbyId[p.id] = p);
+  pall.regionName = c.region; pall.regionN = region.length; pall.name = c.name;
+  if (!pall[ptab]?.length) ptab = 'pick';
+  drawAllPlans();
+};
+const drawAllPlans = () => {
+  const t = [['pick', 'Our picks', pall.pick], ['local', pall.name, pall.local], ['reg', pall.regionName + ' region', pall.reg]].filter(x => x[2].length);
+  $('#ptabs').innerHTML = t.map(([k, label, a]) => `<button data-act="ptab" data-k="${k}" aria-pressed="${k === ptab}">${esc(label)}<span> · ${a.length}</span></button>`).join('');
+  $('#pnote').innerHTML = ptab === 'pick' ? `Picked for about ${daily().toFixed(1)} GB a day, from your data estimate. <a class="link" href="/#data">Change it</a>` : ptab === 'reg' ? `One plan for all ${pall.regionN} countries in ${esc(pall.regionName)}. Handy if ${esc(pall.name)} is one stop of several.` : '';
+  const where = p => p.scope === 'region' ? `${esc(p.coverage)}, ${pall.regionN} countries` : esc(p.coverage);
+  $('#pgrid').innerHTML = pall[ptab].map((p, i) => `<article class="pcard${ptab === 'pick' ? ' hi' : ''}" style="--i:${i % 3}"><h3><b>${size(p)}</b> for ${n(p.days, 'day')}</h3><p class="where">${svg('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>')}${where(p)}</p><p class="d">${esc(p.hotspot)}. ${money(p.priceUSD / p.days)} a day.</p><div class="pfoot"><b>${money(p.priceUSD)}</b><button class="btn" data-act="pbuy" data-id="${esc(p.id)}" aria-label="Buy ${size(p)} for ${n(p.days, 'day')}, ${money(p.priceUSD)}">Buy</button></div></article>`).join('');
 };
 
 /* ---------- checkout ---------- */
@@ -250,6 +293,27 @@ const biz = () => {
   f.reset(); toast('Thanks. This is a demo, so nothing was sent.');
 };
 
+const contact = () => {
+  const f = $('#contactF'), email = f.elements.email.value.trim(), msg = f.elements.msg.value.trim();
+  const okE = say('#c1', /^\S+@\S+\.\S{2,}$/.test(email) ? '' : 'Enter your email, like name@example.com.');
+  const okM = say('#c2', msg.length >= 5 ? '' : 'Tell us a little about what happened.');
+  if (!okE) return f.elements.email.focus();
+  if (!okM) return f.elements.msg.focus();
+  f.reset(); toast('Thanks. This is a demo, so nothing was sent.');
+};
+/* FAQ and phone-list search: hide what does not match, and say so when nothing does. */
+const sift = (q, groups, items, none) => {
+  q = q.trim().toLowerCase(); let all = 0;
+  $$(groups).forEach(g => {
+    let k = 0;
+    g.querySelectorAll(items).forEach(x => { const hit = !q || x.textContent.toLowerCase().includes(q); x.hidden = !hit; if (hit) k++; if (q && hit && x.tagName === 'DETAILS') x.open = true; });
+    g.hidden = !k; all += k;
+  });
+  $(none).hidden = !!all;
+};
+const filterFaq = () => { sift($('#fqq').value, '#help .fqg', 'details', '#fqnone'); $('.fqcats').hidden = !!$('#fqq').value.trim(); };
+const filterDevices = () => sift($('#dvq').value, '#dvgrid .dvc', 'li', '#dvnone');
+
 /* ---------- phone check ---------- */
 const phones = [
   ['Choose a model', '', ''],
@@ -265,11 +329,11 @@ const drawPhone = () => { const x = phones[$('#model').value]; $('#res').innerHT
 
 /* ---------- routing and events ---------- */
 const load = async () => { plans = await API.getPlans({ codes: S.stops.map(s => s[0]), days: days() }); };
-const views = { home: () => { drawRoute(); drawNeed(); }, destinations: drawAll, plans: drawPlans, checkout: drawCheckout, 'my-esims': drawSims, country: drawCountry, installation: () => {}, faqs: () => {}, business: () => {}, legal: () => {} };
+const views = { home: () => { drawRoute(); drawNeed(); }, destinations: drawAll, plans: drawPlans, checkout: drawCheckout, 'my-esims': drawSims, country: drawCountry, installation: () => {}, faqs: () => {}, devices: () => {}, about: () => {}, contact: () => {}, notfound: () => {}, business: () => {}, legal: () => {} };
 /* Pages: each view has its own URL. The server renders every one of them (app/<path>/page.tsx),
    and links between them switch views here without a reload. */
-const PAGES = { '': 'home', destinations: 'destinations', plans: 'plans', checkout: 'checkout', 'my-esims': 'my-esims', 'esim-installation': 'installation', faqs: 'faqs', business: 'business' };
-const TITLES = { destinations: 'Destinations', plans: 'Plans', checkout: 'Checkout', 'my-esims': 'My eSIMs', installation: 'eSIM installation', faqs: 'FAQs', business: 'For Business', legal: 'Policies', terms: 'Terms and conditions', privacy: 'Privacy policy', refunds: 'Refund policy', cookies: 'Cookie policy' };
+const PAGES = { '': 'home', destinations: 'destinations', plans: 'plans', checkout: 'checkout', 'my-esims': 'my-esims', 'esim-installation': 'installation', faqs: 'faqs', business: 'business', 'compatible-devices': 'devices', about: 'about', contact: 'contact' };
+const TITLES = { destinations: 'Destinations', plans: 'Plans', checkout: 'Checkout', 'my-esims': 'My eSIMs', installation: 'eSIM installation', faqs: 'FAQs', business: 'For Business', devices: 'Phones that work with eSIM', about: 'About us', contact: 'Contact us', notfound: 'Page not found', legal: 'Policies', terms: 'Terms and conditions', privacy: 'Privacy policy', refunds: 'Refund policy', cookies: 'Cookie policy' };
 const viewOf = path => { const p = path.replace(/^\/+|\/+$/g, ''); return p in PAGES ? PAGES[p] : LEGAL.includes(p) ? 'legal' : /^esim\/[a-z0-9-]+$/.test(p) ? 'country' : null; };
 const OLD = { destinations: '/destinations', plans: '/plans', checkout: '/checkout', 'my-esims': '/my-esims', business: '/business', how: '/esim-installation', phone: '/esim-installation#phone', help: '/faqs', terms: '/terms', privacy: '/privacy', refunds: '/refunds', cookies: '/cookies' };
 const nav = url => { if (url !== location.pathname + location.hash) history.pushState(null, '', url); route(); };
@@ -305,13 +369,13 @@ const route = first => {
   // Old links like /#plans still work: they move to the page's own URL.
   const old = OLD[location.hash.slice(1)];
   if (location.pathname === '/' && old) history.replaceState(null, '', old);
-  const path = location.pathname.replace(/^\/+|\/+$/g, ''), v = viewOf(location.pathname) || 'home', swap = v !== shown; shown = v;
+  const path = location.pathname.replace(/^\/+|\/+$/g, ''), v = viewOf(location.pathname) || 'notfound', swap = v !== shown; shown = v;
   const h = LEGAL.includes(path) ? path : location.hash.slice(1);
   const ti0 = v === 'country' ? (countryNow() ? 'eSIM for ' + countryNow().name : 'Destination not found') : TITLES[v === 'legal' ? path : v]; document.title = ti0 ? `${ti0} | Raasta` : 'Raasta travel eSIM store';
   $('#nav').classList.remove('open'); $('.burger').setAttribute('aria-expanded', false); closeDd(); drawCart();
   $$('.top nav a, .mine').forEach(a => a.pathname === location.pathname && !a.hash && a.getAttribute('href') !== '/' ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   // mobile bottom bar: checkout belongs to Plans, FAQs to Help; installation and For Business have no tab
-  const tk = v === 'faqs' ? 'help' : v === 'checkout' ? 'plans' : v === 'country' ? 'destinations' : v, tabs = $$('#tab a'), ti = tabs.findIndex(a => a.dataset.t === tk);
+  const tk = ['faqs', 'contact', 'devices'].includes(v) ? 'help' : v === 'checkout' ? 'plans' : v === 'country' ? 'destinations' : v, tabs = $$('#tab a'), ti = tabs.findIndex(a => a.dataset.t === tk);
   tabs.forEach((a, k) => k === ti ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#tab').style.setProperty('--x', Math.max(0, ti)); $('#tab').classList.toggle('none', ti < 0); $('#tab').classList.remove('hide');
   const go = () => {
@@ -332,11 +396,13 @@ const acts = {
   closeF() { $('#finder').close(); },
   sup(d, b) { b.setAttribute('aria-expanded', $('#sup').classList.toggle('open')); },
   supGo(d, b) { closeSup(); nav(b.getAttribute('href')); },
-  faq(d) { closeSup(); $$('#help details').forEach((x, i) => x.open = i === +d.i); nav('/faqs'); },
+  faq(d) { closeSup(); $('#fqq').value = ''; filterFaq(); $$('#help details').forEach(x => x.open = x.id === d.k); nav('/faqs#' + d.k); },
+  gtab(d) { ['ios', 'samsung', 'pixel'].forEach(k => { const on = k === d.k, t = $('#gt-' + k); t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; $('#gp-' + k).hidden = !on; }); },
   toTop() { scrollTo({ top: 0, behavior: calm ? 'instant' : 'smooth' }); $('.logo').focus({ preventScroll: true }); },
   region(d) { S.region = d.k; $('#q').value = ''; closeDd(); if (shown === 'destinations') { drawAll(); scrollTo({ top: 0 }); } else nav('/destinations'); },
   menu(d, b) { b.setAttribute('aria-expanded', $('#nav').classList.toggle('open')); },
   step(d) { step(+d.i, false); },
+  mstep(d) { mstep(+d.i, true); },
   preset(d) { S.use = { ...presets[d.k] }; drawNeed(); save(); $(`#seg [data-k="${d.k}"]`).focus(); },
   close() { $('#picker').close(); },
   async pick(d) { if (days() >= 90) return toast('Routes can be up to 90 days.'); S.stops.push([d.k, Math.min(3, 90 - days())]); fresh = d.k; $('#picker').close(); await changed(); },
@@ -347,6 +413,8 @@ const acts = {
   },
   go(d) { closeDd(); if ($('#finder').open) $('#finder').close(); nav(countryHref(by(d.k))); },
   ctab(d) { ['D', 'C'].forEach(k => { const on = k === d.k, t = $('#ct' + k); t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; $('#cp' + k).hidden = !on; }); },
+  ptab(d) { ptab = d.k; drawAllPlans(); },
+  async pbuy(d) { const x = pbyId[d.id], c = countryNow(); if (!x || !c) return; S.stops = [[c.code, x.days]]; await load(); S.plan = x; S.qty = 1; save(); nav('/checkout'); },
   cday(d) { cp.days = +d.k; cPrices(countryNow()); },
   cgb(d) { cp.gb = d.k === 'u' ? null : +d.k; cPrices(countryNow()); },
   async cbuy(d) { const x = cplans.find(p => p.gb === cp.gb); if (!x) return; S.stops = [[d.k, cp.days]]; await load(); S.plan = plans.find(p => p.id === x.id) || x; S.qty = 1; save(); nav('/checkout'); },
@@ -359,13 +427,14 @@ const acts = {
   }
 };
 addEventListener('click', e => { const b = e.target.closest?.('[data-act]'); if (b) { if (b.tagName === 'A') e.preventDefault(); acts[b.dataset.act](b.dataset, b); } });
-addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'pay') pay(); if (e.target.id === 'biz') biz(); });
+addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'pay') pay(); if (e.target.id === 'biz') biz(); if (e.target.id === 'contactF') contact(); });
 addEventListener('click', e => { closeDd(e.target.closest?.('.dd, .lc')); if (!e.target.closest?.('.sup')) closeSup(); });
 addEventListener('keydown', e => {
   const open = $('.dd.open, .lc.open');
   if (e.key === 'Escape' && open) { closeDd(); open.querySelector('[aria-expanded]').focus(); }
   if (e.key === 'Escape' && $('.sup.open')) { closeSup(); $('.supb').focus(); }
   if (e.key === 'Enter' && e.target.id === 'fq') { e.preventDefault(); $('#flist button')?.click(); }
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.matches('.gtabs [role=tab]')) { const ks = ['ios', 'samsung', 'pixel'], i = ks.indexOf(e.target.dataset.k), o = ks[(i + (e.key === 'ArrowRight' ? 1 : 2)) % 3]; acts.gtab({ k: o }); $('#gt-' + o).focus(); }
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.target.matches('.ctabs [role=tab]')) { const o = e.target.dataset.k === 'D' ? 'C' : 'D'; acts.ctab({ k: o }); $('#ct' + o).focus(); }
   if (e.key === '/' && !e.target.closest('input, textarea, select, dialog')) { e.preventDefault(); acts.find(); }
 });
@@ -377,6 +446,8 @@ addEventListener('input', e => {
   if (t.id === 'ok') say('#e2', '');
   if (t.name === 'm') { S.method = t.value; drawPay(); }
   if (t.id === 'fq') drawFind();
+  if (t.id === 'fqq') filterFaq();
+  if (t.id === 'dvq') filterDevices();
   if (t.name === 'cur') { S.cur = t.value; S.curPicked = true; save(); drawCur(); drawPop(); route(true); closeDd(); $('.lcb').focus(); }
 });
 // Links to the store's own pages switch views in place; the browser's back and forward buttons follow.
@@ -418,12 +489,13 @@ const start = async (d) => {
   const { whatsapp: wa, email: em } = API.support || {}, digits = (wa || '').replace(/\D/g, '');
   $('#supC').innerHTML = (digits ? `<a class="btn" href="https://wa.me/${digits}" target="_blank" rel="noopener">WhatsApp us</a>` : '') + (em ? `<a class="btn alt" href="mailto:${esc(em)}">Email us</a>` : '');
   $('#supC').hidden = !digits && !em;
+  $('#ctC').innerHTML = $('#supC').innerHTML; $('#ctC').hidden = $('#supC').hidden;
   $('#fDest').innerHTML =['PK', 'TR', 'AE', 'SA', 'GB', 'TH'].map(k => `<a href="${countryHref(by(k))}">${flag(by(k))}eSIM ${esc(by(k).name)}</a>`).join('');
   $('#ddm .pop').innerHTML = ['TR', 'AE', 'SA', 'TH', 'GB', 'JP'].map(k => `<button data-act="go" data-k="${k}">${flag(by(k))}${esc(by(k).name)}</button>`).join('');
   $('#ddm .regs').innerHTML = ['All', ...new Set(D.map(c => c.region))].map(r => `<button data-act="region" data-k="${esc(r)}">${r === 'All' ? 'All destinations' : esc(r)}<span>${r === 'All' ? D.length : D.filter(c => c.region === r).length}</span></button>`).join('');
   drawReviews();
   $('#sliders').innerHTML = uses.map(u => `<label>${u[1]}<output id="o-${u[0]}"></output><input type="range" id="u-${u[0]}" data-use="${u[0]}" min="0" max="6" step=".5" value="${S.use[u[0]]}"></label>`).join('');
-  $('#mq').innerHTML = qr('DEMO-NOT-A-REAL-ESIM'); step(0, false);
+  $('#mq').innerHTML = $('#mQr').innerHTML = qr('DEMO-NOT-A-REAL-ESIM'); step(0, false);
   await load(); drawPop(); drawPhone(); route(true);
   // The page is drawn; now confirm the country and live rates, and redraw prices only if they changed.
   const was = S.cur + JSON.stringify(API.rates);
